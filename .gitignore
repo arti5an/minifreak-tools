@@ -1,0 +1,7 @@
+# Captures and vendor firmware stay out of the repository: they can contain
+# device serials, and firmware images are Arturia's to distribute.
+*.mnf
+*.bin
+*.log
+*.pcap
+*.pcapng
