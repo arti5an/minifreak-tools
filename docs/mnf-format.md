@@ -80,7 +80,8 @@ container header:
 - the first 8 bytes are two 32-bit words, whose meaning is not established;
 - six of the seven images contain a build stamp near their end, stored as **null-terminated
   fragments** which reassemble to `build version : <status> at <HH:MM:SS> the <Mon DD YYYY>`;
-  `main_CM4` has no build stamp and instead contains the literal version string (`5.0.1.2787`);
+  `main_CM4` has no build stamp and instead contains the literal version string (`5.0.1.2787`),
+  which held for every package checked (3.0.0 through 5.0.1);
 - five images end with a single non-zero word in SRAM (`0x2000xxxx`), consistent with an initial
   stack pointer; `main_CM4` and `main_CM7` end with zeros;
 - addresses in the flash region (`0x08xxxxxx`) appear close to the trailing strings, but their
@@ -92,10 +93,35 @@ not the value; parse the fragments, or search for the version string in `main_CM
 The exact header/trailer framing was not determined, and is not needed to flash: the updater
 writes these files verbatim.
 
+## Stability across releases
+
+Packages inspected: 3.0.0.1959 (2024-12-09), 4.0.0.2177, 4.0.1.2229, 5.0.0.2765, 5.0.1.2787.
+
+| | 3.0.0 | 4.0.0 | 4.0.1 | 5.0.0 | 5.0.1 |
+|---|---|---|---|---|---|
+| zip entries | 8 | 8 | 8 | 8 | 8 |
+| compression | `Stored` | `Stored` | `Stored` | `Stored` | `Stored` |
+| `info.json` size | 1066 | 1066 | 1066 | 1066 | 1066 |
+| `method` | `dfu` | `dfu` | `dfu` | `dfu` | `dfu` |
+| `image_num` range | 0–6 | 0–6 | 0–6 | 0–6 | 0–6 |
+| peripheral versions | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+
+Over roughly two years and five releases the container, the `info.json` schema and the image set
+did not change; only sizes, dates and versions differ. Sizes are not monotonic — `ui_screen` shrank
+from 173,372 bytes in 4.0.1 to 165,704 in 5.0.0 — so nothing should be inferred from them.
+
+What this means for tooling:
+
+- read `version_number` and the image list from `info.json`; the archive's own filename is not a
+  reliable version indicator (`minifreak__3_0_0_1959_0.mnf` against `minifreak__4_0_0.mnf`);
+- check `method` and refuse unknown values rather than assuming `dfu`;
+- do not hardcode seven images or their roles, even though every package checked has exactly that.
+
 ## Version semantics
 
 `version_number` is the **main** firmware version, and it is what the synth displays. Peripheral
-images are versioned independently and may stay at `1.0.0` across several main releases.
+images are versioned independently and stayed at `1.0.0` in every package checked (3.0.0 through
+5.0.1).
 
 The build number changes on every release even where no peripheral code changed, because the
 images that carry a build stamp embed a timestamp, and `main_CM4` carries the version string.
