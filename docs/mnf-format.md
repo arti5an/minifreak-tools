@@ -81,7 +81,7 @@ container header:
 - six of the seven images contain a build stamp near their end, stored as **null-terminated
   fragments** which reassemble to `build version : <status> at <HH:MM:SS> the <Mon DD YYYY>`;
   `main_CM4` has no build stamp and instead contains the literal version string (`5.0.1.2787`),
-  which held for every package checked (3.0.0 through 5.0.1);
+  which held for every package checked (1.1.0 through 5.0.1);
 - five images end with a single non-zero word in SRAM (`0x2000xxxx`), consistent with an initial
   stack pointer; `main_CM4` and `main_CM7` end with zeros;
 - addresses in the flash region (`0x08xxxxxx`) appear close to the trailing strings, but their
@@ -95,32 +95,51 @@ writes these files verbatim.
 
 ## Stability across releases
 
-Packages inspected: 3.0.0.1959 (2024-12-09), 4.0.0.2177, 4.0.1.2229, 5.0.0.2765, 5.0.1.2787.
+Eight published packages were inspected, spanning 2022-11-21 to 2026-09-29:
 
-| | 3.0.0 | 4.0.0 | 4.0.1 | 5.0.0 | 5.0.1 |
-|---|---|---|---|---|---|
-| zip entries | 8 | 8 | 8 | 8 | 8 |
-| compression | `Stored` | `Stored` | `Stored` | `Stored` | `Stored` |
-| `info.json` size | 1066 | 1066 | 1066 | 1066 | 1066 |
-| `method` | `dfu` | `dfu` | `dfu` | `dfu` | `dfu` |
-| `image_num` range | 0–6 | 0–6 | 0–6 | 0–6 | 0–6 |
-| peripheral versions | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
+| release | date | entries | compression | `info.json` | `method` | `image_num` | peripheral versions |
+|---|---|---|---|---|---|---|---|
+| 1.1.0.1080 | 2022-11-21 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 2.0.0.1478 | 2023-12-07 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 2.0.0.1634 | 2024-04-19 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 3.0.0.1959 | 2024-12-09 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 4.0.0.2177 | 2025-04-30 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 4.0.1.2229 | 2025-06-18 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 5.0.0.2765 | 2026-09-10 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
+| 5.0.1.2787 | 2026-09-29 | 8 | `Stored` | 1066 | `dfu` | 0–6 | 1.0.0 |
 
-Over roughly two years and five releases the container, the `info.json` schema and the image set
-did not change; only sizes, dates and versions differ. Sizes are not monotonic — `ui_screen` shrank
-from 173,372 bytes in 4.0.1 to 165,704 in 5.0.0 — so nothing should be inferred from them.
+Nothing structural changed in almost four years: same archive layout, an `info.json` schema of
+identical size, the same seven roles in the same order, and `method: dfu` every time. Image sizes
+are not monotonic — `ui_screen` shrank from 173,372 bytes in 4.0.1 to 165,704 in 5.0.0 — so nothing
+should be inferred from them.
+
+### Two builds of 2.0.0
+
+`2.0.0.1478` and `2.0.0.1634` share a `version_number` yet are four months apart and differ in
+content: a delta against the later build is 5.4% of `main_CM4` and 7.4% of `ui_ribbon`, while the
+other five images differ only in their build stamps. A rebuild can therefore change content without
+changing the visible version, which is another reason to match on `info.json` rather than on a
+filename or the version the synth reports.
+
+### Comparing releases
+
+Raw differing-byte counts overstate changes whenever an image's size changes, because an insertion
+shifts everything after it. Between the two 2.0.0 builds, `main_CM4` differs at 545,824 of 608,480
+byte positions but a delta encoding of the same pair is only 32,741 bytes (5.4%). Compare same-sized
+images only, or use a delta encoder.
 
 What this means for tooling:
 
-- read `version_number` and the image list from `info.json`; the archive's own filename is not a
-  reliable version indicator (`minifreak__3_0_0_1959_0.mnf` against `minifreak__4_0_0.mnf`);
+- read `version_number` and the image list from `info.json`; archive filenames vary across releases
+  (`MiniFreak_Firmware_Update_1_1_0_1080.mnf`, `minifreak__2_0_0_1634.mnf`,
+  `minifreak__3_0_0_1959_0.mnf`, `minifreak__5_0_1.mnf`) and are not a reliable version indicator;
 - check `method` and refuse unknown values rather than assuming `dfu`;
 - do not hardcode seven images or their roles, even though every package checked has exactly that.
 
 ## Version semantics
 
 `version_number` is the **main** firmware version, and it is what the synth displays. Peripheral
-images are versioned independently and stayed at `1.0.0` in every package checked (3.0.0 through
+images are versioned independently and stayed at `1.0.0` in every package checked (1.1.0 through
 5.0.1).
 
 The build number changes on every release even where no peripheral code changed, because the
@@ -129,7 +148,7 @@ Comparing 5.0.0.2765 with 5.0.1.2787 byte-for-byte:
 
 | image | differing bytes |
 |---|---|
-| `main_CM4` | 77,741 |
+| `main_CM4` | 77,741 ¹ |
 | `main_CM7` | 9 |
 | `fx` | 10 |
 | `ui_screen` | 9 |
@@ -137,8 +156,12 @@ Comparing 5.0.0.2765 with 5.0.1.2787 byte-for-byte:
 | `ui_ribbon` | 10 |
 | `ui_kbd` | 10 |
 
-The small counts are the timestamp strings in the build stamps; the substantive change in that
+The small counts are the timestamp strings in the build stamps, and the sizes of those five images
+are identical between the two releases, so those counts are exact. The substantive change in that
 release was confined to the main M4 image.
+
+¹ `main_CM4` grew by 32 bytes, so this count is inflated by the shift; a delta encoding of the
+same pair is 19,682 bytes (3.1%).
 
 ## Handling
 

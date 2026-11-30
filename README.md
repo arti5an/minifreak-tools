@@ -29,8 +29,8 @@ The plan is to replace them with small native tools, in this order:
 
 Everything documented here was obtained by:
 
-- reading `.mnf` files downloaded from Arturia — they are zip archives; five releases were
-  inspected, from 3.0.0 to 5.0.1,
+- reading `.mnf` files downloaded from Arturia — they are zip archives; eight packages were
+  inspected, from 1.1.0 to 5.0.1,
 - reading the device's own USB descriptors,
 - passively capturing USB traffic during one normal firmware update.
 
