@@ -6,14 +6,16 @@ Arturia.
 
 ## Container
 
-A `.mnf` file is a **zip archive**, entries stored uncompressed, containing:
+A `.mnf` file is a **zip archive**, with entries stored uncompressed (`Stored`, 0% in
+`unzip -v`), containing:
 
 ```
 info.json
 <one or more>.bin
 ```
 
-There is no encryption, no signature block visible in the archive structure, and no compression.
+No signature or encryption wrapper is visible at the archive level; that says nothing about
+whether the images are authenticated by the bootloader.
 
 ## `info.json`
 
@@ -47,8 +49,8 @@ A full package for the MiniFreak contains seven images:
 
 | `image_num` | component | role (inferred from name and size) |
 |---|---|---|
-| 0 | `main_CM4` | the application: audio, MIDI, modulation matrix, keybed handling |
-| 1 | `main_CM7` | secondary core of the same dual-core microcontroller |
+| 0 | `main_CM4` | main application core |
+| 1 | `main_CM7` | second core of the same dual-core microcontroller |
 | 2 | `fx` | effects/DSP microcontroller |
 | 3 | `ui_screen` | display |
 | 4 | `ui_matrix` | front-panel button/LED matrix |
@@ -56,8 +58,10 @@ A full package for the MiniFreak contains seven images:
 | 6 | `ui_kbd` | keybed scan |
 
 The `main_*` images are the two cores of a dual-core ARM part; the remainder are separate
-microcontrollers. Role attributions for 3–6 are from the filenames and relative sizes, not from
-the firmware itself.
+microcontrollers. Role attributions for 3–6 are from the filenames and relative sizes alone. The
+main cores are distinguishable in another way: the M4 image carries most of the package's
+device-facing vocabulary, while the M7 image carries almost none, which is consistent with the M4
+being the application and the M7 being a supporting core.
 
 ## File naming
 
@@ -74,10 +78,16 @@ Each `.bin` is raw ARM Thumb code for its microcontroller, not a flat memory dum
 container header:
 
 - the first 8 bytes are two 32-bit words, whose meaning is not established;
-- each image embeds an ASCII build stamp near its end, of the form
-  `build version : Unknown at <HH:MM:SS> the <Mon DD YYYY>`;
-- each image ends with what appears to be a single entry/stack word after zero padding
-  (for example an address in the `0x08xxxxxx` flash region).
+- six of the seven images contain a build stamp near their end, stored as **null-terminated
+  fragments** which reassemble to `build version : <status> at <HH:MM:SS> the <Mon DD YYYY>`;
+  `main_CM4` has no build stamp and instead contains the literal version string (`5.0.1.2787`);
+- five images end with a single non-zero word in SRAM (`0x2000xxxx`), consistent with an initial
+  stack pointer; `main_CM4` and `main_CM7` end with zeros;
+- addresses in the flash region (`0x08xxxxxx`) appear close to the trailing strings, but their
+  meaning is not established.
+
+Because the build stamp is split across fragments, a plain string search finds `build version` but
+not the value; parse the fragments, or search for the version string in `main_CM4`.
 
 The exact header/trailer framing was not determined, and is not needed to flash: the updater
 writes these files verbatim.
@@ -87,8 +97,9 @@ writes these files verbatim.
 `version_number` is the **main** firmware version, and it is what the synth displays. Peripheral
 images are versioned independently and may stay at `1.0.0` across several main releases.
 
-The build number changes on every release even where no peripheral code changed, because each
-image embeds a build timestamp. Comparing 5.0.0.2765 with 5.0.1.2787 byte-for-byte:
+The build number changes on every release even where no peripheral code changed, because the
+images that carry a build stamp embed a timestamp, and `main_CM4` carries the version string.
+Comparing 5.0.0.2765 with 5.0.1.2787 byte-for-byte:
 
 | image | differing bytes |
 |---|---|

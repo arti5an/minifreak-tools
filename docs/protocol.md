@@ -16,7 +16,8 @@ blocks.
 
 ## Device
 
-Both modes enumerate as vendor `0x1c75`, product `0x0602`.
+The device is vendor `0x1c75`, product `0x0602`. In update mode it reports the product string
+`Firmware Updater` and the descriptors below; the package's `info.json` names the same pair.
 
 ### Update mode ("Firmware Updater")
 
@@ -44,9 +45,9 @@ bcdDFUVersion    0x0110 USB DFU 1.1
 ```
 
 This is plain USB DFU 1.1, not DfuSe, and there is a **single** alternate setting: images are not
-selected by alternate setting. A Microsoft OS 2.0 platform capability
-(`d8dd60df-4589-4cc7-9cd2-659d9e648a9f`) is present on interface 0, which is how Windows binds
-WinUSB to it.
+selected by alternate setting. A BOS platform capability carrying the Microsoft OS 2.0 UUID
+(`d8dd60df-4589-4cc7-9cd2-659d9e648a9f`) is present, consistent with Windows binding WinUSB to
+interface 0 rather than a class driver.
 
 ## Request reference
 
@@ -69,7 +70,7 @@ Observed timings from the capture, for the full 5.0.1 image set (~1.6 MB):
 
 | t (s) | event |
 |---|---|
-| 18.3 | normal-mode device: `0xF2` (enter bootloader) |
+| 18.3 | device that becomes the updater: `0xF2` (enter bootloader) ¹ |
 | ~20 | device disappears |
 | 22.1 | re-enumerates as `Firmware Updater`; `0xF4` wValue 0 |
 | 115.7 | `0xF4` wValue 1 |
@@ -81,27 +82,44 @@ Observed timings from the capture, for the full 5.0.1 image set (~1.6 MB):
 | 499.4 | `0xF3` (finalise) |
 | ~500 | device reboots; re-enumerates in normal mode |
 
-Total ~8 minutes, dominated by 64-byte blocks with a status poll between each.
+Total ~8 minutes, dominated by 64-byte blocks with two status polls after each.
+
+¹ Identified by timing: it stops at t≈20 s and the `Firmware Updater` appears at t≈22 s. Its
+descriptors were not captured, so see [Not established](#not-established).
 
 ### Per image
 
 ```
-0xF4  wValue = image index
-      for block = 0 .. ceil(size / 64) - 1:
-          DFU_DNLOAD wValue = block, 64 bytes of image[block*64 : block*64 + 64]
-          DFU_GETSTATUS
-      DFU_DNLOAD wValue = ceil(size / 64), wLength 0      ← terminates the image
+0xF4 wValue = image index, wIndex 0
+for block = 0 .. ceil(size / 64) - 1:
+    DFU_DNLOAD wValue = block, wLength = min(64, remaining), 64-byte chunk of the image
+    DFU_GETSTATUS
+    DFU_GETSTATUS
+DFU_DNLOAD wValue = ceil(size / 64), wLength 0     ← terminates the image
+DFU_GETSTATUS
 ```
 
-The terminating zero-length `DFU_DNLOAD` is visible in the capture as exactly one extra block per
-image, for every image. `DFU_GETSTATUS` is issued roughly twice per block and always reported
-`dfuIDLE` with status `No error condition`.
+Status is polled **twice** after each data block and once after the terminating block; every poll
+reported `dfuIDLE` with `No error condition`. The final data block is short when the image size is
+not a multiple of 64 — observed final blocks of 48, 32, 16, 12 and 8 bytes. After the last image,
+`0xF3` is issued and followed by one more status poll.
+
+The extra block per image is exactly the terminating zero-length `DFU_DNLOAD`: block counts were
+`ceil(size / 64) + 1` for all seven images.
 
 ## Payload framing
 
 The bytes written are the image files exactly as they appear inside the `.mnf` container — no
 per-image header, no encryption, no compression. Images are written in ascending `image_num`
 order, 0 through 6; see [`mnf-format.md`](mnf-format.md) for what each one is.
+
+This was checked across the whole update: 25,370 blocks carried data and every one matched the
+corresponding file at offset `block * 64`. The seven remaining blocks are the zero-length
+terminators.
+
+One limitation: the text capture records only the first 32 bytes of each 64-byte block, so the
+second half of every block is unverified. A `tshark`/pcapng capture stores full payloads and would
+close that gap.
 
 ## Not established
 
@@ -111,11 +129,16 @@ These are the gaps a cleaner capture would close. Treat them as unknown rather t
   block, and what the bootloader does if `DFU_GETSTATUS` is not polled, is unknown.
 - **Partial updates.** Whether a subset of images may be written, and whether `0xF3` is required
   after each image or only once at the end, is untested.
-- **Byte-exact payload equality.** Block counts and ordering are reliable, but the raw `usbmon`
-  text capture lost part of each data line, so equality was only spot-checked. The first block of
-  image 0 matches the corresponding file's opening bytes.
-- **`DFU_UPLOAD`.** A `DFU_UPLOAD` of the DFU interface returns 3 bytes and nothing else; it is not
-  a readback path, so firmware on the device cannot be verified this way.
+- **Full 64-byte equality.** Every block's first 32 bytes were verified against the files; the text
+  capture does not contain the rest. See [Payload framing](#payload-framing).
+- **Entry request attribution.** The `0xF2` request went to a device that re-enumerated as
+  `Firmware Updater` about two seconds later, but that device's descriptors were not captured, so
+  it is identified by timing rather than by vendor and product ID.
+- **Vendor endpoint.** A single 1024-byte bulk read on interface 0's `0x83` endpoint was stalled
+  (`-EPIPE`), and that endpoint saw no other traffic during the update. Whether it is ever used is
+  unknown.
+- **`DFU_UPLOAD`.** A `DFU_UPLOAD` of the DFU interface returns 3 bytes (`00 21 41`) and nothing
+  else; it is not a readback path, so firmware on the device cannot be verified this way.
 - **Response semantics.** Whether `0xF4`/`0xF3`/`0xF2` can fail, and how that is reported.
 
 ## Recovery
@@ -135,6 +158,9 @@ cannot be backed up, because the bootloader does not serve image data back over 
 - Traffic from a passive `usbmon` capture of the whole bus during an update, so that
   re-enumeration mid-update is captured too.
 - Protocol inferred from request/response transcripts and the public USB DFU 1.1 specification.
+
+The tail of the capture (t≈557 s onward) is normal-mode bulk traffic after the update — preset
+synchronisation — and was not analysed here; it belongs to preset work, not the updater.
 
 No Arturia binary was opened with a disassembler or decompiler. Where a behaviour could not be
 confirmed from the capture, it is listed under [Not established](#not-established) rather than
