@@ -24,6 +24,7 @@ The plan is to replace them with small native tools, in this order:
 |---|---|
 | `docs/protocol.md` | the USB protocol used by the firmware updater |
 | `docs/mnf-format.md` | the `.mnf` firmware container |
+| `LEGAL.md` | provenance, what is not included, and trademark notes |
 
 ## How this was derived
 
@@ -36,7 +37,7 @@ Everything documented here was obtained by:
 
 No Arturia software was decompiled or disassembled. No Arturia code, firmware image, or metadata
 extracted from their binaries is included in, or required by, this repository. Firmware files must
-be supplied by the user.
+be supplied by the user. See [`LEGAL.md`](LEGAL.md) for the full provenance and trademark notes.
 
 This project is not affiliated with or endorsed by Arturia. "Arturia" and "MiniFreak" are
 trademarks of their owners and are used only to say what this software works with.
