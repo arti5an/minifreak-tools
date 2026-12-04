@@ -117,9 +117,12 @@ This was checked across the whole update: 25,370 blocks carried data and every o
 corresponding file at offset `block * 64`. The seven remaining blocks are the zero-length
 terminators.
 
-One limitation: the text capture records only the first 32 bytes of each 64-byte block, so the
-second half of every block is unverified. A `tshark`/pcapng capture stores full payloads and would
-close that gap.
+One limitation: the capture was read through usbmon's text interface, which truncates every
+transfer to 32 bytes by default (`DATA_DFL` in the kernel), whatever length the transfer reports.
+Each 64-byte block is therefore recorded only in its first half, and the second half is unverified.
+That is a property of the capture interface, not of the device or the block size: usbmon's binary
+interface, behind `dumpcap`, `tshark` and Wireshark, stores the whole transfer up to `DATA_MAX`
+(1024 bytes), so a pcapng capture would close the gap.
 
 ## Not established
 
@@ -156,7 +159,8 @@ cannot be backed up, because the bootloader does not serve image data back over 
 - `.mnf` container inspected as a zip archive.
 - Descriptors from `lsusb -v`.
 - Traffic from a passive `usbmon` capture of the whole bus during an update, so that
-  re-enumeration mid-update is captured too.
+  re-enumeration mid-update is captured too. It was read through usbmon's text interface, which
+  truncates each transfer to 32 bytes; see [Payload framing](#payload-framing).
 - Protocol inferred from request/response transcripts and the public USB DFU 1.1 specification.
 
 The tail of the capture (t≈557 s onward) is normal-mode bulk traffic after the update — preset
