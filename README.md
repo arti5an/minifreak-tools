@@ -24,6 +24,7 @@ The plan is to replace them with small native tools, in this order:
 |---|---|
 | `docs/protocol.md` | the USB protocol used by the firmware updater |
 | `docs/mnf-format.md` | the `.mnf` firmware container |
+| `docs/prior-art/microfreak-reader.md` | MicroFreak preset SysEx, as a lead for MiniFreak presets |
 | `LEGAL.md` | provenance, what is not included, and trademark notes |
 
 ## How this was derived
